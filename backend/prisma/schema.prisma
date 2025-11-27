@@ -1,0 +1,101 @@
+// Generator: cliente Prisma gerado para uso em runtime
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Datasource: configuração do banco de dados (Postgres)
+// A URL é lida de uma variável de ambiente DATABASE_URL
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Model Business:
+// Representa um negócio (ex: salão, clínica). Contém informações de perfil,
+// credenciais (email/password) e relacionamentos com serviços e agendamentos.
+model Business {
+  // Identificador primário do negócio, gerado como UUID
+  id          String        @id @default(uuid())
+  // Nome visível do negócio
+  name        String
+  // Email único usado para login
+  email       String        @unique
+  // Senha armazenada (hash)
+  password    String
+  
+  // Perfil do negócio (opcionais)
+  description String?
+  address     String?
+  phone       String?
+
+  // Data de criação (default: agora)
+  createdAt   DateTime      @default(now())
+
+  // Relacionamentos:
+  // - services: lista de Service pertencentes ao Business
+  // - appointments: lista de Appointment relacionados ao Business
+  services    Service[]
+  appointments Appointment[]
+}
+
+// Model Service:
+// Representa um serviço oferecido pelo negócio (ex: corte, consulta).
+// Cada serviço pertence a um Business (relação many-to-one).
+model Service {
+  id          String        @id @default(uuid())
+  businessId  String
+  // Relação com Business: campos e referências explicitas
+  business    Business      @relation(fields: [businessId], references: [id])
+  name        String
+  description String?
+  price       Float
+  durationMin Int
+  createdAt   DateTime      @default(now())
+  appointments Appointment[]
+
+  // Índice para otimizar consultas por businessId
+  @@index([businessId])
+}
+
+// Model Customer:
+// Representa clientes do sistema. Semelhante ao Business quanto a credenciais.
+model Customer {
+  id           String        @id @default(uuid())
+  name         String
+  // Email único do cliente
+  email        String        @unique
+  // Senha (hash)
+  password     String
+  createdAt    DateTime      @default(now())
+  appointments Appointment[]
+}
+
+// Model Appointment:
+// Representa um agendamento.
+// Mantém referências (business, service, customer) e campos adicionais
+// para facilitar exibição (clientName, clientEmail).
+model Appointment {
+  id          String    @id @default(uuid())
+  businessId  String
+  business    Business  @relation(fields: [businessId], references: [id])
+  serviceId   String
+  service     Service   @relation(fields: [serviceId], references: [id])
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id])
+  
+  // Dados do cliente guardados diretamente no agendamento para exibição rápida
+  clientName  String?
+  clientEmail String?
+
+  // Data e estado do agendamento
+  date        DateTime
+  // Estado padrão: "scheduled" (agendado)
+  status      String    @default("scheduled")
+  notes       String?
+  createdAt   DateTime  @default(now())
+
+  // Índices para otimizar buscas por business/customer/service
+  @@index([businessId])
+  @@index([customerId])
+  @@index([serviceId])
+}
