@@ -1,3 +1,27 @@
+/**
+ * ROTA DE CHATBOT COM IA
+ * 
+ * Este arquivo implementa um chatbot assistente virtual para a plataforma BookEasy.
+ * 
+ * FUNCIONALIDADES:
+ * - POST /api/chat - Processa mensagens do usuário e retorna respostas inteligentes
+ * 
+ * MODOS DE OPERAÇÃO:
+ * 1. MODO SIMULAÇÃO:
+ *    - Usa regras baseadas em palavras-chave para responder perguntas comuns
+ *    - Tópicos: agendamento, cancelamento, preços, horários, localização
+ *    - Ativado quando OPENAI_API_KEY não está configurada
+ * 
+ * 2. MODO OPENAI:
+ *    - Integração com GPT-4o-mini para respostas mais naturais e contextuais
+ *    - Requer chave válida da API OpenAI
+ *    - Fallback automático para modo simulação em caso de erro
+ * 
+ * OBSERVAÇÕES:
+ * - Respostas simuladas têm delay de 600ms para simular processamento
+ * - Sistema de fallback garante que o chat sempre funcione
+ */
+
 import express from "express";
 import OpenAI from "openai";
 

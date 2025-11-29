@@ -1,3 +1,31 @@
+/**
+ * ROTA DE PREVISÃO DE NO-SHOW (FALTAS)
+ * 
+ * Este arquivo implementa um sistema de previsão de probabilidade de falta (no-show)
+ * em agendamentos usando algoritmo baseado em regras heurísticas.
+ * 
+ * FUNCIONALIDADES:
+ * - POST /api/predict - Calcula a probabilidade de um cliente faltar ao agendamento
+ * 
+ * ALGORITMO DE PREVISÃO (MOCK/SIMULAÇÃO):
+ * 1. Probabilidade Base: 10% de chance de falta
+ * 2. Fator Temporal: +20% se horário for antes das 9h ou depois das 18h
+ * 3. Fator Histórico: +10% por cada falta anterior do cliente (máximo +50%)
+ * 
+ * ENTRADA ESPERADA:
+ * - date: Data e hora do agendamento
+ * - serviceId: ID do serviço agendado
+ * - customerHistory (opcional): Objeto com histórico de faltas do cliente
+ * 
+ * SAÍDA:
+ * - noShowProbability: Valor entre 0 e 1 (0% a 100%) representando risco de falta
+ * 
+ * OBSERVAÇÕES:
+ * - Implementação simplificada para demonstração
+ * - Em produção, poderia usar Machine Learning (Random Forest, Neural Networks)
+ * - Útil para empresas otimizarem agenda e reduzirem prejuízos com faltas
+ */
+
 import express from "express";
 
 const predictRouter = express.Router();

@@ -1,3 +1,25 @@
+/**
+ * ROTAS DE AUTENTICAÇÃO E PERFIL
+ * 
+ * Este arquivo gerencia todas as rotas relacionadas a autenticação e perfil de usuários:
+ * 
+ * BUSINESS (Administradores/Empresas):
+ * - POST /api/auth/register - Registra um novo negócio/empresa
+ * - POST /api/auth/login - Login de negócio/empresa
+ * - GET /api/auth/me - Obtém dados do perfil do negócio logado (protegido)
+ * - PUT /api/auth/me - Atualiza dados do perfil do negócio (protegido)
+ * 
+ * CUSTOMER (Clientes):
+ * - POST /api/auth/customer/register - Registra um novo cliente
+ * - POST /api/auth/customer/login - Login de cliente
+ * 
+ * Utiliza:
+ * - bcryptjs para hash de senhas
+ * - jsonwebtoken (JWT) para autenticação via token
+ * - Prisma ORM para acesso ao banco de dados
+ * - authMiddleware para proteger rotas que exigem autenticação
+ */
+
 import express from "express";
 import prisma from "../prismaClient"; // Cliente Prisma
 import bcrypt from "bcryptjs"; // Hash de senha

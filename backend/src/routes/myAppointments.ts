@@ -1,3 +1,24 @@
+/**
+ * ROTAS DE AGENDAMENTOS DO CLIENTE
+ * 
+ * Este arquivo gerencia as rotas relacionadas aos agendamentos do cliente autenticado.
+ * 
+ * FUNCIONALIDADES:
+ * - GET /api/my-appointments - Lista todos os agendamentos do cliente logado
+ *   * Retorna histórico completo ordenado por data (mais recente primeiro)
+ *   * Inclui dados do serviço e da empresa de cada agendamento
+ * 
+ * - PUT /api/my-appointments/:id/cancel - Cancela um agendamento específico
+ *   * Valida propriedade (cliente só pode cancelar seus próprios agendamentos)
+ *   * Altera status para "cancelled"
+ *   * Implementa segurança contra cancelamento não autorizado
+ * 
+ * SEGURANÇA:
+ * - Todas as rotas protegidas por customerAuthMiddleware
+ * - Validação de propriedade impede acesso a dados de outros usuários
+ * - Token JWT obrigatório para acesso
+ */
+
 import { Router } from 'express';
 import prisma from '../prismaClient';
 // Importa o middleware que valida o token JWT do cliente e injeta os dados em req.customer

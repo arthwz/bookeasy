@@ -1,3 +1,36 @@
+/**
+ * ROTAS DE GERENCIAMENTO DE SERVIÇOS
+ * 
+ * Este arquivo gerencia todas as operações CRUD (Create, Read, Update, Delete) de serviços.
+ * 
+ * ROTAS PÚBLICAS (Sem autenticação):
+ * - GET /api/services - Lista todos os serviços disponíveis
+ *   * Inclui dados da empresa proprietária de cada serviço
+ *   * Acessível para qualquer usuário (permite navegação/pesquisa)
+ * 
+ * - GET /api/services/:id - Obtém detalhes de um serviço específico
+ *   * Retorna dados completos do serviço e empresa
+ *   * Útil para página de detalhes antes do agendamento
+ * 
+ * ROTAS PROTEGIDAS (Requer autenticação de Business/Admin):
+ * - POST /api/services - Cria um novo serviço
+ *   * Vincula automaticamente ao negócio autenticado
+ *   * Validação de campos obrigatórios: name, price, durationMin
+ * 
+ * - PUT /api/services/:id - Atualiza um serviço existente
+ *   * Verificação de propriedade (só dono pode editar)
+ *   * Atualização parcial permitida
+ * 
+ * - DELETE /api/services/:id - Remove um serviço
+ *   * Verificação de propriedade (só dono pode deletar)
+ *   * Segurança contra deleção não autorizada
+ * 
+ * SEGURANÇA:
+ * - Rotas de modificação protegidas por authMiddleware
+ * - Validação de propriedade impede alteração de serviços de outras empresas
+ * - Retorna 404 (Not Found) ao invés de 403 para não expor existência
+ */
+
 import express from "express";
 import prisma from "../prismaClient";
 import { authMiddleware, BusinessRequest } from "../middlewares/authMiddleware";
