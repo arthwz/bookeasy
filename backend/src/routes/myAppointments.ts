@@ -23,6 +23,7 @@ import { Router } from 'express';
 import prisma from '../prismaClient';
 // Importa o middleware que valida o token JWT do cliente e injeta os dados em req.customer
 import { customerAuthMiddleware, CustomerRequest } from '../middlewares/customerAuthMiddleware';
+import { publicBusinessSelect } from '../lib/publicFields';
 
 const router = Router();
 
@@ -37,7 +38,7 @@ router.get('/', customerAuthMiddleware, async (req: CustomerRequest, res) => {
     // Consulta ao banco (Prisma):
     const appts = await prisma.appointment.findMany({
       where: { customerId }, // Filtro: Traz apenas agendamentos onde a coluna customerId bate com o usuário logado
-      include: { service: true, business: true }, // "Join": Inclui os objetos completos do Serviço e da Empresa na resposta
+      include: { service: true, business: { select: publicBusinessSelect } }, // "Join": Serviço e dados públicos da Empresa (sem senha)
       orderBy: { date: 'desc' } // Ordenação: Do mais recente para o mais antigo
     });
     

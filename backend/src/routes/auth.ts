@@ -28,7 +28,7 @@ import { authMiddleware, BusinessRequest } from "../middlewares/authMiddleware";
 
 const router = express.Router();
 
-const JWT_SECRET = process.env.JWT_SECRET || "secret";
+import { getJwtSecret } from "../lib/jwt";
 
 /**
  * @swagger
@@ -65,6 +65,7 @@ const JWT_SECRET = process.env.JWT_SECRET || "secret";
  *         description: Negócio criado
  */
 router.post("/register", async (req, res) => {
+  try {
   const { name, email, password } = req.body;
 
   if (!email || !password || !name)
@@ -82,7 +83,7 @@ router.post("/register", async (req, res) => {
 
   const token = jwt.sign(
     { businessId: business.id },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: "7d" }
   );
 
@@ -94,6 +95,10 @@ router.post("/register", async (req, res) => {
       email: business.email
     }
   });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Erro ao registrar negócio" });
+  }
 });
 
 /**
@@ -121,6 +126,7 @@ router.post("/register", async (req, res) => {
  *         description: Sucesso
  */
 router.post("/login", async (req, res) => {
+  try {
   const { email, password } = req.body;
 
   const business = await prisma.business.findUnique({ where: { email } });
@@ -133,7 +139,7 @@ router.post("/login", async (req, res) => {
 
   const token = jwt.sign(
     { businessId: business.id },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: "7d" }
   );
 
@@ -145,6 +151,10 @@ router.post("/login", async (req, res) => {
       email: business.email
     }
   });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Erro no login" });
+  }
 });
 
 /**
@@ -269,7 +279,7 @@ router.post("/customer/register", async (req, res) => {
 
     const token = jwt.sign(
       { customerId: customer.id },
-      JWT_SECRET,
+      getJwtSecret(),
       { expiresIn: "30d" }
     );
 
@@ -324,7 +334,7 @@ router.post("/customer/login", async (req, res) => {
 
     const token = jwt.sign(
       { customerId: customer.id },
-      JWT_SECRET,
+      getJwtSecret(),
       { expiresIn: "30d" }
     );
 

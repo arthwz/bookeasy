@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import prisma from "../prismaClient";
+import { getJwtSecret } from "../lib/jwt";
 
 /*
   Middleware de autenticação para rotas que exigem um "business" autenticado.
@@ -33,7 +34,7 @@ export interface BusinessRequest extends Request {
 
 export async function authMiddleware(req: BusinessRequest, res: Response, next: NextFunction) {
   // Ler a chave secreta aqui garante que ela já foi carregada pelo dotenv
-  const secret = process.env.JWT_SECRET || "secret";
+  const secret = getJwtSecret();
   
   // Espera header no formato: "Authorization: Bearer <token>"
   const auth = req.headers.authorization;

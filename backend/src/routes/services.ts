@@ -34,6 +34,8 @@
 import express from "express";
 import prisma from "../prismaClient";
 import { authMiddleware, BusinessRequest } from "../middlewares/authMiddleware";
+import { publicBusinessSelect } from "../lib/publicFields";
+import { getAvailability, todayISO } from "../lib/availability";
 
 const router = express.Router();
 
@@ -60,13 +62,51 @@ router.get("/", async (req, res) => {
     // Busca todos os serviços e faz um JOIN com a tabela Business
     // para trazer os dados da empresa dona do serviço junto.
     const services = await prisma.service.findMany({
-      include: { business: true }
+      include: { business: { select: publicBusinessSelect } }
     });
 
     res.json(services);
   } catch (error) {
     console.error("Erro ao listar serviços:", error);
     res.status(500).json({ message: "Erro interno ao listar serviços" });
+  }
+});
+
+/**
+ * @swagger
+ * /api/services/{id}/availability:
+ *   get:
+ *     summary: Horários de um serviço em um dia, com os já reservados marcados como indisponíveis
+ *     tags: [Services]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: date
+ *         required: false
+ *         description: Data no formato YYYY-MM-DD. Padrão é hoje.
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Lista de horários { time, available }
+ */
+// Rota pública: horários livres e ocupados de um serviço em um dia
+router.get("/:id/availability", async (req, res) => {
+  try {
+    const date = typeof req.query.date === "string" ? req.query.date : todayISO();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return res.status(400).json({ message: "Data inválida. Use YYYY-MM-DD" });
+    }
+    const slots = await getAvailability(req.params.id, date);
+    if (!slots) return res.status(404).json({ message: "Service not found" });
+    res.json({ date, slots });
+  } catch (error) {
+    console.error("Erro ao calcular horários:", error);
+    res.status(500).json({ message: "Erro interno" });
   }
 });
 
@@ -94,7 +134,7 @@ router.get("/:id", async (req, res) => {
     // Busca pelo ID (Primary Key) e inclui dados da empresa
     const service = await prisma.service.findUnique({
       where: { id },
-      include: { business: true }
+      include: { business: { select: publicBusinessSelect } }
     });
 
     // Validação: Se não achar nada no banco, retorna 404

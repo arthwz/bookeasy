@@ -27,6 +27,7 @@
  */
 
 import express from "express";
+import { authMiddleware } from "../middlewares/authMiddleware";
 
 const predictRouter = express.Router();
 
@@ -51,7 +52,8 @@ const predictRouter = express.Router();
  *       200:
  *         description: Previsão calculada
  */
-predictRouter.post("/", (req, res) => {
+// Só o negócio logado usa a previsão (painel de Análises)
+predictRouter.post("/", authMiddleware, (req, res) => {
   // 1. Extração de Dados: Recebe a data, serviço e histórico do cliente (opcional)
   const { date, serviceId, customerHistory } = req.body;
 

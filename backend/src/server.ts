@@ -1,8 +1,7 @@
-import dotenv from 'dotenv';
 // 1. Carregamento de Ambiente:
 // O método config() lê o arquivo .env na raiz do projeto e injeta as variáveis em process.env.
 // Deve ser a primeira coisa a rodar para garantir que o banco de dados e segredos estejam disponíveis.
-dotenv.config(); 
+import 'dotenv/config'; // import, e não chamada: assim roda antes do import do app abaixo
 
 import app from './app'; // Importa a instância do Express já configurada com rotas e middlewares
 
