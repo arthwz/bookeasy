@@ -1,67 +1,106 @@
 import { useState } from 'react';
-import { Store, Package, Calendar, BarChart3 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { BarChart3, Calendar, LogOut, Scissors, Store, type LucideIcon } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
+import { Logo } from '../components/Brand';
 import { BusinessManagement } from '../components/admin/BusinessManagement';
 import { ServiceManagement } from '../components/admin/ServiceManagement';
 import { AppointmentManagement } from '../components/admin/AppointmentManagement';
 import { Analytics } from '../components/admin/Analytics';
 
-type Tab = 'business' | 'services' | 'appointments' | 'analytics';
+type Tab = 'agenda' | 'services' | 'business' | 'analytics';
 
+const TABS: { id: Tab; label: string; short: string; icon: LucideIcon }[] = [
+  { id: 'agenda', label: 'Agenda', short: 'Agenda', icon: Calendar },
+  { id: 'services', label: 'Serviços', short: 'Serviços', icon: Scissors },
+  { id: 'business', label: 'Meu negócio', short: 'Negócio', icon: Store },
+  { id: 'analytics', label: 'Análises', short: 'Análises', icon: BarChart3 },
+];
+
+/** Painel do negócio: barra lateral no computador; barra no topo e abas fixas no rodapé no celular. */
 export function Admin() {
-  const [activeTab, setActiveTab] = useState<Tab>('business');
-
-  const tabs = [
-    { id: 'business' as Tab, label: 'Negócio', icon: Store },
-    { id: 'services' as Tab, label: 'Serviços', icon: Package },
-    { id: 'appointments' as Tab, label: 'Agendamentos', icon: Calendar },
-    { id: 'analytics' as Tab, label: 'Análises', icon: BarChart3 },
-  ];
+  const [tab, setTab] = useState<Tab>('agenda');
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+  const out = () => { signOut(); navigate('/login'); };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="bg-white shadow">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="py-6">
-            <h1 className="text-3xl font-bold text-gray-900">Painel Administrativo</h1>
-            <p className="mt-1 text-sm text-gray-600">
-              Gerencie seu negócio, serviços e agendamentos
-            </p>
-          </div>
+    <div className="min-h-screen lg:flex">
+      {/* Barra lateral: computador */}
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-6 border-r border-linha px-4 py-5 lg:flex">
+        <div className="pl-2"><Logo /></div>
+        <div className="rounded-[10px] border border-linha bg-cartao px-3 py-2.5">
+          <p className="truncate text-sm font-medium text-tinta">{user?.name}</p>
+          <p className="text-[13px] text-suave">Painel do negócio</p>
         </div>
-      </div>
+        <nav className="flex flex-col gap-0.5" aria-label="Painel">
+          {TABS.map(({ id, label, icon: Icon }) => {
+            const on = tab === id;
+            return (
+              <button
+                key={id}
+                onClick={() => setTab(id)}
+                aria-current={on ? 'page' : undefined}
+                className={`flex h-9 items-center gap-2.5 rounded-lg border px-2.5 text-sm font-medium transition-colors duration-150 ${on ? 'border-linha-forte bg-elevada text-tinta' : 'border-transparent text-secundario hover:bg-elevada/60 hover:text-tinta'}`}
+              >
+                <Icon className="h-[18px] w-[18px]" strokeWidth={1.5} /> {label}
+              </button>
+            );
+          })}
+        </nav>
+        <button onClick={out} className="mt-auto flex h-9 items-center gap-2.5 px-2.5 text-sm font-medium text-suave transition-colors duration-150 hover:text-tinta">
+          <LogOut className="h-[18px] w-[18px]" strokeWidth={1.5} /> Sair
+        </button>
+      </aside>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="bg-white rounded-lg shadow-md overflow-hidden">
-          <div className="border-b border-gray-200">
-            <nav className="flex -mb-px">
-              {tabs.map((tab) => {
-                const Icon = tab.icon;
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center space-x-2 px-6 py-4 border-b-2 font-medium text-sm transition-colors ${
-                      activeTab === tab.id
-                        ? 'border-blue-600 text-blue-600'
-                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                    }`}
-                  >
-                    <Icon className="h-5 w-5" />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-
-          <div className="p-6">
-            {activeTab === 'business' && <BusinessManagement />}
-            {activeTab === 'services' && <ServiceManagement />}
-            {activeTab === 'appointments' && <AppointmentManagement />}
-            {activeTab === 'analytics' && <Analytics />}
-          </div>
+      {/* Topo: celular e tablet */}
+      <header className="flex h-14 items-center justify-between px-5 lg:hidden">
+        <div className="flex items-center gap-2.5">
+          <Logo size="sm" />
         </div>
+        <button onClick={out} aria-label="Sair" className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-linha-forte bg-cartao text-secundario">
+          <LogOut className="h-[18px] w-[18px]" strokeWidth={1.5} />
+        </button>
+      </header>
+
+      <main className="min-w-0 flex-1 px-5 pb-28 pt-2 sm:px-8 lg:px-8 lg:pb-8 lg:pt-7">
+        <div className="mx-auto max-w-[1180px]">
+          {tab === 'agenda' && <AppointmentManagement />}
+          {tab === 'services' && <ServiceManagement />}
+          {tab === 'business' && <BusinessManagement />}
+          {tab === 'analytics' && <Analytics />}
+        </div>
+      </main>
+
+      {/* Abas fixas: celular e tablet */}
+      <nav aria-label="Painel" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-linha bg-cartao px-2 pb-6 pt-2 lg:hidden">
+        {TABS.map(({ id, short, icon: Icon }) => {
+          const on = tab === id;
+          return (
+            <button
+              key={id}
+              onClick={() => setTab(id)}
+              aria-current={on ? 'page' : undefined}
+              className={`flex flex-1 flex-col items-center gap-1 border-t-2 pb-1 pt-1.5 text-xs font-medium ${on ? 'border-tinta text-tinta' : 'border-transparent text-suave'}`}
+            >
+              <Icon className="h-5 w-5" strokeWidth={1.5} /> {short}
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
+/** Cabeçalho comum das abas do painel */
+export function PanelHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: React.ReactNode }) {
+  return (
+    <div className="mb-5 flex items-center justify-between gap-4 lg:mb-6">
+      <div>
+        <h1 className="text-2xl font-medium leading-8 text-tinta lg:text-[28px] lg:leading-9">{title}</h1>
+        {subtitle && <p className="text-[13px] text-suave lg:text-sm">{subtitle}</p>}
       </div>
+      {action}
     </div>
   );
 }

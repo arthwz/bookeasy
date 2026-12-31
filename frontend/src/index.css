@@ -1,3 +1,41 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-pagina font-sans text-tinta;
+    font-feature-settings: 'tnum' 1;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-acento ring-offset-2 ring-offset-pagina;
+  }
+}
+
+@layer components {
+  /* Botões: um principal (verde), um escuro e um secundário */
+  .btn {
+    @apply inline-flex h-12 items-center justify-center gap-2 rounded-[10px] px-5 text-[15px] font-semibold transition-colors duration-150 ease-suave disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-acento {
+    @apply btn bg-acento text-white hover:bg-acento-escuro;
+  }
+  .btn-tinta {
+    @apply btn bg-tinta text-white hover:bg-black;
+  }
+  .btn-secundario {
+    @apply btn border border-linha-forte bg-cartao font-medium text-tinta hover:bg-elevada;
+  }
+  .campo {
+    @apply h-11 w-full rounded-[10px] border border-linha-forte bg-cartao px-3.5 text-[15px] text-tinta placeholder:text-suave transition-colors duration-150 focus:border-acento focus:outline-none;
+  }
+  .rotulo {
+    @apply mb-1.5 block text-[13px] font-medium text-secundario;
+  }
+  .cartao {
+    @apply rounded-2xl border border-linha bg-cartao;
+  }
+}

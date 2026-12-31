@@ -1,5 +1,8 @@
 import { Router } from 'express';
 import prisma from '../prismaClient';
+import { publicCustomerSelect } from '../lib/publicFields';
+import { getAvailability } from '../lib/availability';
+import { optionalCustomerId } from '../middlewares/customerAuthMiddleware';
 import { authMiddleware, BusinessRequest } from '../middlewares/authMiddleware';
 
 const router = Router();
@@ -67,23 +70,41 @@ const router = Router();
 */
 router.post('/', async (req, res) => {
   try {
-    const { clientName, clientEmail, date, serviceId, businessId, customerId } = req.body;
+    const { clientName, clientEmail, date, serviceId, businessId, notes } = req.body;
+    // O cliente vem do token (se estiver logado), nunca do corpo: senão daria para agendar em nome de outra pessoa
+    const customerId = optionalCustomerId(req);
 
     if (!date || !serviceId || !businessId) {
       return res.status(400).json({ error: "Dados incompletos" });
     }
 
+    // O serviço precisa existir e pertencer ao negócio informado
+    const service = await prisma.service.findUnique({ where: { id: serviceId } });
+    if (!service || service.businessId !== businessId) {
+      return res.status(400).json({ error: "Serviço inválido para este negócio" });
+    }
+
+    // O horário precisa estar livre (mesma regra da rota de horários)
+    const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(String(date));
+    if (!match) return res.status(400).json({ error: "Data inválida" });
+    const slots = await getAvailability(serviceId, match[1]);
+    const slot = slots?.find((s) => s.time === match[2]);
+    if (!slot || !slot.available) {
+      return res.status(409).json({ error: "Este horário não está mais disponível" });
+    }
+
     const appt = await prisma.appointment.create({
-      data: { 
-        date: new Date(date), 
+      data: {
+        date: new Date(date),
         serviceId,
         businessId,
         customerId: customerId || null,
         clientName,
-        clientEmail
+        clientEmail,
+        notes: notes || null,
       }
     });
-    
+
     res.json(appt);
   } catch (err) {
     console.error(err);
@@ -105,7 +126,7 @@ router.get('/', authMiddleware, async (req: BusinessRequest, res) => {
 
     const list = await prisma.appointment.findMany({ 
         where: { businessId }, 
-        include: { service: true, customer: true },
+        include: { service: true, customer: { select: publicCustomerSelect } },
         orderBy: { date: 'asc' }
     });
     res.json(list);
@@ -125,10 +146,19 @@ router.get('/', authMiddleware, async (req: BusinessRequest, res) => {
 router.put('/:id', authMiddleware, async (req: BusinessRequest, res) => {
   const { id } = req.params;
   const { status, date } = req.body;
+  const ALLOWED = ['scheduled', 'confirmed', 'completed', 'cancelled', 'no_show'];
   try {
-    const updated = await prisma.appointment.update({ 
-        where: { id }, 
-        data: { status, date: date ? new Date(date) : undefined } 
+    // Só o negócio dono do agendamento pode alterá-lo
+    const appt = await prisma.appointment.findUnique({ where: { id } });
+    if (!appt || appt.businessId !== req.business?.id) {
+      return res.status(404).json({ error: 'Agendamento não encontrado' });
+    }
+    if (status !== undefined && !ALLOWED.includes(status)) {
+      return res.status(400).json({ error: 'Status inválido' });
+    }
+    const updated = await prisma.appointment.update({
+        where: { id },
+        data: { status, date: date ? new Date(date) : undefined }
     });
     res.json(updated);
   } catch (err) {
@@ -146,6 +176,11 @@ router.put('/:id', authMiddleware, async (req: BusinessRequest, res) => {
 router.delete('/:id', authMiddleware, async (req: BusinessRequest, res) => {
   const { id } = req.params;
   try {
+    // Só o negócio dono do agendamento pode excluí-lo
+    const appt = await prisma.appointment.findUnique({ where: { id } });
+    if (!appt || appt.businessId !== req.business?.id) {
+      return res.status(404).json({ error: 'Agendamento não encontrado' });
+    }
     await prisma.appointment.delete({ where: { id } });
     res.json({ success: true });
   } catch (err) {

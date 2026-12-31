@@ -7,6 +7,7 @@ import { Login } from './pages/Login';
 import { Register } from './pages/Register';
 import { Home } from './pages/Home';
 import { Booking } from './pages/Booking';
+import { Confirmation } from './pages/Confirmation';
 import { MyAppointments } from './pages/MyAppointments';
 import { Admin } from './pages/Admin';
 
@@ -49,6 +50,7 @@ function AppContent() {
         <Route path="/register" element={<Register />} />
         <Route path="/" element={<Home />} />
         <Route path="/booking/:serviceId" element={<Booking />} />
+        <Route path="/confirmacao" element={<Confirmation />} />
         <Route
           path="/my-appointments"
           element={

@@ -1,205 +1,211 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { MapPin } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import { useEffect, useState } from 'react';
-import { Calendar, Clock, MapPin, X, CheckCircle } from 'lucide-react';
+import { formatPrice, formatTime, MONTHS_SHORT, WEEKDAYS_SHORT } from '../lib/format';
+import { STATUS_DOT, STATUS_LABEL, statusKind } from '../lib/status';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { Toast } from '../components/Toast';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 
 interface Appointment {
-  id: string; // MODIFICADO: agora é number
-  date: string; // Vem como string ISO do backend
+  id: string;
+  date: string; // ISO
   status: string;
-  notes: string;
-  service: {
-    name: string;
-    durationMin: number;
-    price: number;
-  };
-  business: {
-    name: string;
-  };
+  notes: string | null;
+  service: { name: string; durationMin: number; price: number };
+  business: { name: string; address?: string | null };
 }
+
+type Filter = 'upcoming' | 'past' | 'all';
+const FILTERS: [Filter, string][] = [['upcoming', 'Próximos'], ['past', 'Passados'], ['all', 'Todos']];
 
 export function MyAppointments() {
   const { user } = useAuth();
   const { toast, showToast, hideToast } = useToast();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<'all' | 'upcoming' | 'past'>('upcoming');
+  const [filter, setFilter] = useState<Filter>('upcoming');
+  const [confirming, setConfirming] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (user) {
-      fetchAppointments();
-    } else {
-      setLoading(false); // Garante que o loading pare se não houver usuário
-    }
-  }, [user]);
-
-  const fetchAppointments = async () => {
-    if (!user) return;
-
-    setLoading(true);
+  const load = async () => {
     try {
-      const data = await apiFetch('/my-appointments');
-      setAppointments(data as Appointment[]);
+      setAppointments((await apiFetch('/my-appointments')) as Appointment[]);
     } catch (error: any) {
-      const msg = (error && error.message) ? error.message : String(error);
-      showToast('Erro ao carregar agendamentos: ' + msg, 'error');
-
-      // Mensagem adicional para o erro P1001 / conexão ao DB
-      if (msg.includes('P1001') || msg.includes("Can't reach database") || msg.includes('localhost:5432')) {
-        showToast('Erro de conexão ao banco de dados. Verifique se o PostgreSQL está rodando em localhost:5432.', 'error');
-      }
+      showToast('Não foi possível carregar seus agendamentos. ' + (error?.message ?? ''), 'error');
     }
     setLoading(false);
   };
 
-  const handleCancelAppointment = async (id: string) => { // MODIFICADO: id é number
-    if (!confirm('Tem certeza que deseja cancelar este agendamento?')) {
-      return;
-    }
+  useEffect(() => { if (user) load(); else setLoading(false); }, [user]);
 
+  const cancel = async (id: string) => {
     try {
-      await apiFetch(`/my-appointments/${id}/cancel`, {
-        method: 'PUT'
-      });
-      showToast('Agendamento cancelado com sucesso', 'success');
-      fetchAppointments(); // Recarrega a lista
+      await apiFetch(`/my-appointments/${id}/cancel`, { method: 'PUT' });
+      showToast('Agendamento cancelado', 'success');
+      setConfirming(null);
+      load();
     } catch (error: any) {
-      showToast('Erro ao cancelar agendamento: ' + (error?.message || String(error)), 'error');
+      showToast('Não foi possível cancelar. ' + (error?.message ?? ''), 'error');
     }
   };
 
-  const getFilteredAppointments = () => {
+  const { list, next } = useMemo(() => {
     const now = new Date();
-    return appointments.filter((apt) => {
-      if (filter === 'all') return true;
-      const aptDate = new Date(apt.date);
-      const isPast = aptDate < now;
-      return filter === 'past' ? isPast : !isPast;
-    });
-  };
+    const sorted = [...appointments].sort((a, b) => +new Date(a.date) - +new Date(b.date));
+    const upcoming = sorted.filter((a) => new Date(a.date) >= now && statusKind(a.status) === 'scheduled');
+    if (filter === 'upcoming') return { next: upcoming[0], list: upcoming.slice(1) };
+    if (filter === 'past') return { next: undefined, list: sorted.filter((a) => new Date(a.date) < now || statusKind(a.status) !== 'scheduled').reverse() };
+    return { next: undefined, list: sorted.reverse() };
+  }, [appointments, filter]);
 
-  const getStatusBadge = (status: string) => {
-    const styles: Record<string, string> = {
-      agendado: 'bg-green-100 text-green-800',
-      cancelado: 'bg-red-100 text-red-800',
-      completed: 'bg-blue-100 text-blue-800',
-      no_show: 'bg-gray-100 text-gray-800',
-    };
-    const labels: Record<string, string> = {
-      agendado: 'Agendado',
-      cancelado: 'Cancelado',
-      completed: 'Concluído',
-      no_show: 'Não compareceu',
-    };
-    const style = styles[status] || 'bg-gray-100 text-gray-800';
-    const label = labels[status] || status;
-    return (
-      <span className={`px-3 py-1 rounded-full text-xs font-semibold ${style}`}>
-        {label}
-      </span>
-    );
-  };
+  if (loading) return <LoadingSpinner />;
 
-  if (loading) {
-    return <LoadingSpinner />;
-  }
-
-  const filteredAppointments = getFilteredAppointments();
+  const marked = appointments.filter((a) => statusKind(a.status) === 'scheduled' && new Date(a.date) >= new Date()).length;
+  const empty = !next && list.length === 0;
 
   return (
-    <div className="min-h-screen bg-gray-50 py-12">
+    <div className="min-h-screen pb-24">
       {toast && <Toast message={toast.message} type={toast.type} onClose={hideToast} />}
 
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Meus Agendamentos</h1>
-          <p className="text-gray-600">Gerencie todos os seus agendamentos em um só lugar</p>
-        </div>
-
-        <div className="mb-6 flex space-x-2">
-          <button onClick={() => setFilter('upcoming')} className={`px-4 py-2 rounded-lg font-medium transition-colors ${filter === 'upcoming' ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'}`}>
-            Próximos
-          </button>
-          <button onClick={() => setFilter('past')} className={`px-4 py-2 rounded-lg font-medium transition-colors ${filter === 'past' ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'}`}>
-            Passados
-          </button>
-          <button onClick={() => setFilter('all')} className={`px-4 py-2 rounded-lg font-medium transition-colors ${filter === 'all' ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'}`}>
-            Todos
-          </button>
-        </div>
-
-        {filteredAppointments.length === 0 ? (
-          <div className="bg-white rounded-lg shadow-md p-12 text-center">
-            <Calendar className="h-16 w-16 text-gray-400 mx-auto mb-4" />
-            <h3 className="text-xl font-semibold text-gray-900 mb-2">
-              Nenhum agendamento encontrado
-            </h3>
-            <p className="text-gray-600">
-              {filter === 'upcoming' ? 'Você não tem agendamentos futuros.' : 'Nenhum agendamento nesta categoria.'}
+      <div className="mx-auto flex max-w-[800px] flex-col gap-5 px-5 pt-6 sm:gap-8 sm:px-8 sm:pt-12">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="font-display text-[32px] font-normal leading-9 tracking-[-0.02em] text-tinta sm:text-[44px] sm:leading-[48px]">Meus agendamentos</h1>
+            <p className="mt-1 text-sm text-suave sm:mt-2 sm:text-[15px]">
+              {marked === 1 ? '1 horário marcado' : `${marked} horários marcados`}
             </p>
           </div>
-        ) : (
-          <div className="space-y-4">
-            {filteredAppointments.map((appointment) => {
-              const aptDate = new Date(appointment.date);
-              const aptTime = aptDate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-              return (
-                <div key={appointment.id} className="bg-white rounded-lg shadow-md hover:shadow-lg transition-shadow overflow-hidden">
-                  <div className="p-6">
-                    <div className="flex justify-between items-start mb-4">
-                      <div>
-                        <h3 className="text-xl font-bold text-gray-900 mb-1">
-                          {appointment.service.name}
-                        </h3>
-                        <p className="text-gray-600">{appointment.business.name}</p>
-                      </div>
-                      {getStatusBadge(appointment.status)}
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                      <div className="flex items-center text-gray-700">
-                        <Calendar className="h-5 w-5 mr-2 text-blue-600" />
-                        <span>
-                          {aptDate.toLocaleDateString('pt-BR', {
-                            weekday: 'long',
-                            year: 'numeric',
-                            month: 'long',
-                            day: 'numeric',
-                          })}
-                        </span>
-                      </div>
-                      <div className="flex items-center text-gray-700">
-                        <Clock className="h-5 w-5 mr-2 text-blue-600" />
-                        <span>
-                          {aptTime} ({appointment.service.durationMin} min)
-                        </span>
-                      </div>
-                    </div>
-                    {appointment.notes && (
-                      <div className="bg-gray-50 rounded-lg p-3 mb-4">
-                        <p className="text-sm text-gray-700">
-                          <span className="font-semibold">Observações:</span> {appointment.notes}
-                        </p>
-                      </div>
-                    )}
-                    {appointment.status === 'agendado' && (
-                      <button
-                        onClick={() => handleCancelAppointment(appointment.id)}
-                        className="flex items-center space-x-2 text-red-600 hover:text-red-700 font-medium transition-colors"
-                      >
-                        <X className="h-5 w-5" />
-                        <span>Cancelar Agendamento</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+          <div role="tablist" aria-label="Filtrar agendamentos" className="flex gap-1 rounded-xl bg-elevada p-1">
+            {FILTERS.map(([id, label]) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={filter === id}
+                onClick={() => setFilter(id)}
+                className={`h-8 flex-1 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 sm:flex-none ${filter === id ? 'bg-cartao text-tinta shadow-leve' : 'text-secundario hover:text-tinta'}`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
+        </div>
+
+        {empty && (
+          <div className="cartao flex flex-col items-center px-6 py-14 text-center">
+            <p className="text-[17px] font-medium text-tinta">
+              {filter === 'upcoming' ? 'Você não tem horários marcados' : 'Nenhum agendamento por aqui'}
+            </p>
+            <p className="mt-1 text-sm text-secundario">Escolha um serviço e marque o próximo horário.</p>
+            <Link to="/" className="btn-tinta mt-6">Ver serviços</Link>
+          </div>
+        )}
+
+        {next && (
+          <section className="flex flex-col gap-3">
+            <p className="text-[13px] font-medium text-suave">Próximo</p>
+            <NextCard a={next} confirming={confirming === next.id} onAsk={() => setConfirming(next.id)} onKeep={() => setConfirming(null)} onCancel={() => cancel(next.id)} />
+          </section>
+        )}
+
+        {list.length > 0 && (
+          <section className="flex flex-col gap-1">
+            {filter === 'upcoming' && <p className="mb-2 text-[13px] font-medium text-suave">Depois</p>}
+            <ul className="border-b border-linha">
+              {list.map((a) => (
+                <Row key={a.id} a={a} confirming={confirming === a.id} onAsk={() => setConfirming(a.id)} onKeep={() => setConfirming(null)} onCancel={() => cancel(a.id)} />
+              ))}
+            </ul>
+          </section>
         )}
       </div>
     </div>
+  );
+}
+
+interface ItemProps { a: Appointment; confirming: boolean; onAsk: () => void; onKeep: () => void; onCancel: () => void }
+
+function DayBlock({ d, big }: { d: Date; big?: boolean }) {
+  return (
+    <div className={`flex shrink-0 flex-col items-center rounded-xl bg-elevada py-2 ${big ? 'w-14 sm:w-16' : 'w-12 sm:w-14'}`}>
+      <span className="text-xs font-medium text-secundario sm:text-[13px]">{WEEKDAYS_SHORT[d.getDay()]}</span>
+      <span className={`font-semibold leading-7 text-tinta ${big ? 'text-[22px] sm:text-2xl' : 'text-lg sm:text-xl'}`}>{d.getDate()}</span>
+      <span className="text-xs font-medium text-secundario sm:text-[13px]">{MONTHS_SHORT[d.getMonth()]}</span>
+    </div>
+  );
+}
+
+function Status({ status }: { status: string }) {
+  const k = statusKind(status);
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-medium text-secundario">
+      <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[k]}`} />
+      {STATUS_LABEL[k]}
+    </span>
+  );
+}
+
+function CancelControls({ confirming, onAsk, onKeep, onCancel, full }: Omit<ItemProps, 'a'> & { full?: boolean }) {
+  if (!confirming) {
+    return full
+      ? <button onClick={onAsk} className="btn-secundario h-11 w-full sm:h-9 sm:w-auto sm:px-3.5 sm:text-sm">Cancelar</button>
+      : <button onClick={onAsk} className="text-[13px] font-medium text-secundario underline-offset-2 hover:text-tinta hover:underline sm:text-sm">Cancelar</button>;
+  }
+  return (
+    <div className={`flex items-center gap-2 ${full ? 'w-full sm:w-auto' : ''}`}>
+      <button onClick={onKeep} className={`btn-secundario h-9 px-3.5 text-sm ${full ? 'flex-1 sm:flex-none' : ''}`}>Manter</button>
+      <button onClick={onCancel} className={`btn h-9 bg-red-700 px-3.5 text-sm text-white hover:bg-red-800 ${full ? 'flex-1 sm:flex-none' : ''}`}>Cancelar horário</button>
+    </div>
+  );
+}
+
+function NextCard({ a, ...controls }: ItemProps) {
+  const d = new Date(a.date);
+  return (
+    <article className="flex flex-col gap-4 rounded-[20px] border border-linha bg-cartao p-5 shadow-cartao sm:flex-row sm:items-center sm:gap-6 sm:p-7">
+      <div className="flex items-center gap-4 sm:flex-1 sm:gap-6">
+        <DayBlock d={d} big />
+        <div className="flex flex-col gap-1">
+          <p className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
+            <span className="font-display text-[32px] leading-9 text-tinta sm:text-4xl sm:leading-10">{formatTime(d)}</span>
+            <span className="text-[15px] font-medium text-tinta sm:text-base">{a.service.name} · {a.service.durationMin} min</span>
+          </p>
+          <p className="hidden items-center gap-1.5 text-sm text-secundario sm:flex">
+            <MapPin className="h-4 w-4 text-suave" strokeWidth={1.5} />
+            {[a.business.name, a.business.address].filter(Boolean).join(' · ')}
+          </p>
+        </div>
+      </div>
+      <p className="flex items-center gap-1.5 text-[13px] text-secundario sm:hidden">
+        <MapPin className="h-4 w-4 text-suave" strokeWidth={1.5} />
+        {[a.business.name, a.business.address].filter(Boolean).join(' · ')}
+      </p>
+      <div className="flex items-center justify-between sm:flex-col sm:items-end sm:gap-3">
+        <Status status={a.status} />
+        <span className="text-base font-semibold text-tinta">{formatPrice(a.service.price)}</span>
+      </div>
+      <div className="sm:self-end"><CancelControls {...controls} full /></div>
+    </article>
+  );
+}
+
+function Row({ a, ...controls }: ItemProps) {
+  const d = new Date(a.date);
+  const k = statusKind(a.status);
+  const canCancel = k === 'scheduled' && d >= new Date();
+  return (
+    <li className="flex items-center gap-4 border-t border-linha py-3.5 sm:gap-5 sm:px-1 sm:py-4">
+      <DayBlock d={d} />
+      <div className="min-w-0 flex-1">
+        <p className={`truncate text-[15px] font-medium sm:text-base ${k === 'cancelled' ? 'text-suave line-through' : 'text-tinta'}`}>
+          {formatTime(d)} · {a.service.name}
+        </p>
+        <p className="truncate text-[13px] text-suave sm:text-sm">{a.business.name} · {formatPrice(a.service.price)}</p>
+        {canCancel && <div className="mt-1 sm:hidden"><CancelControls {...controls} /></div>}
+      </div>
+      <Status status={a.status} />
+      {canCancel && <div className="hidden sm:block"><CancelControls {...controls} /></div>}
+    </li>
   );
 }

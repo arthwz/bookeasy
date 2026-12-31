@@ -104,7 +104,9 @@ function getSmartReply(message: string): string {
  */
 chatRouter.post("/", async (req, res) => {
   const { message } = req.body;
-  if (!message) return res.status(400).json({ message: "Missing message" });
+  if (!message || typeof message !== "string") return res.status(400).json({ message: "Missing message" });
+  // Limite de tamanho: a rota é pública e cada mensagem pode virar uma chamada paga à OpenAI
+  if (message.length > 500) return res.status(400).json({ message: "Mensagem muito longa (máximo de 500 caracteres)" });
 
   const OPENAI_KEY = process.env.OPENAI_API_KEY;
 
@@ -123,7 +125,7 @@ chatRouter.post("/", async (req, res) => {
     const completion = await client.chat.completions.create({
       model: "gpt-4o-mini",
       messages: [
-        { role: "system", content: "Você é um assistente útil de uma plataforma de agendamentos chamada BookEasy. Seja breve e cordial." },
+        { role: "system", content: "Você é um assistente útil de uma plataforma de agendamentos chamada BookEasy. Seja breve e cordial, sem pontos de exclamação." },
         { role: "user", content: message }
       ],
       max_tokens: 150,

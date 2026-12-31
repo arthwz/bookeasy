@@ -1,164 +1,147 @@
-import { useEffect, useState } from 'react';
-import { BarChart3, TrendingUp, Users, DollarSign, Sparkles, AlertTriangle, Send } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../lib/api';
+import { formatPrice, formatTime } from '../../lib/format';
+import { statusKind } from '../../lib/status';
 import { useToast } from '../../hooks/useToast';
 import { Toast } from '../Toast';
 import { LoadingSpinner } from '../LoadingSpinner';
+import { PanelHeader } from '../../pages/Admin';
+
+interface Appointment {
+  id: string;
+  date: string;
+  status: string;
+  serviceId: string;
+  clientName?: string | null;
+  clientEmail?: string | null;
+  customer?: { name: string; email: string } | null;
+  service: { name: string; price: number };
+}
+
+const who = (a: Appointment) => a.customer?.name || a.clientName || 'Cliente';
+const key = (a: Appointment) => (a.customer?.email || a.clientEmail || a.id).toLowerCase();
 
 export function Analytics() {
   const { toast, showToast, hideToast } = useToast();
-  const [stats, setStats] = useState({
-    totalAppointments: 0,
-    totalRevenue: 0,
-    completedCount: 0
-  });
-  const [prediction, setPrediction] = useState<number | null>(null);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [prediction, setPrediction] = useState<number | null>(null);
   const [predicting, setPredicting] = useState(false);
-  const [sendingReminder, setSendingReminder] = useState(false);
 
   useEffect(() => {
-    async function loadData() {
-      try {
-        const appointments = await apiFetch('/appointments');
-        
-        const total = appointments.length;
-        const revenue = appointments.reduce((acc: number, curr: any) => {
-          return acc + (Number(curr.service?.price) || 0);
-        }, 0);
-        
-        const completed = appointments.filter((a: any) => 
-          a.status === 'completed' || a.status === 'concluido'
-        ).length;
-
-        setStats({ totalAppointments: total, totalRevenue: revenue, completedCount: completed });
-      } catch (error) {
-        console.error("Erro ao carregar dados:", error);
-      }
-      setLoading(false);
-    }
-    loadData();
+    apiFetch('/appointments')
+      .then(setAppointments)
+      .catch(() => showToast('Não foi possível carregar as análises', 'error'))
+      .finally(() => setLoading(false));
   }, []);
 
-  const handlePredict = async () => {
+  const stats = useMemo(() => {
+    const notCancelled = appointments.filter((a) => statusKind(a.status) !== 'cancelled');
+    const completed = appointments.filter((a) => statusKind(a.status) === 'completed').length;
+    const byService = new Map<string, number>();
+    notCancelled.forEach((a) => byService.set(a.service.name, (byService.get(a.service.name) ?? 0) + 1));
+    const ranking = [...byService.entries()].sort((a, b) => b[1] - a[1]);
+    const next = appointments
+      .filter((a) => statusKind(a.status) === 'scheduled' && new Date(a.date) >= new Date())
+      .sort((a, b) => +new Date(a.date) - +new Date(b.date))[0];
+    return {
+      total: appointments.length,
+      revenue: notCancelled.reduce((sum, a) => sum + (Number(a.service?.price) || 0), 0),
+      completed,
+      completedPct: appointments.length ? Math.round((completed / appointments.length) * 100) : 0,
+      ranking,
+      next,
+    };
+  }, [appointments]);
+
+  // Previsão para o próximo agendamento, com o histórico real desse cliente
+  const predict = async () => {
+    if (!stats.next) return;
     setPredicting(true);
-    setPrediction(null);
-
+    const past = appointments.filter((a) => key(a) === key(stats.next!) && new Date(a.date) < new Date());
     try {
-      // DICA: Aumentei o número de 'missed' para 4 para aumentar a chance 
-      // de dar "Risco Alto" e você conseguir testar o botão de confirmação.
-      const res = await apiFetch('/predict', { 
+      const res = await apiFetch('/predict', {
         method: 'POST',
-        body: JSON.stringify({ 
-          date: new Date().toISOString(), 
-          serviceId: "dummy-service-id",
-          customerHistory: { missed: 5, total: 10 } 
-        }) 
+        body: JSON.stringify({
+          date: stats.next.date,
+          serviceId: stats.next.serviceId,
+          customerHistory: { missed: past.filter((a) => statusKind(a.status) === 'no_show').length, total: past.length },
+        }),
       });
-
-      if (res.noShowProbability !== undefined) {
-        setPrediction(res.noShowProbability);
-      }
-
-    } catch (error) {
-      console.error("Erro na previsão", error);
-      showToast("Erro ao gerar previsão", "error");
-    }
+      if (res.noShowProbability !== undefined) setPrediction(res.noShowProbability);
+    } catch { showToast('Não foi possível gerar a previsão', 'error'); }
     setPredicting(false);
-  };
-
-  const handleSendReminder = async () => {
-    setSendingReminder(true);
-    
-    // Simulação de envio de lembrete (aqui você chamaria uma API real de WhatsApp/SMS)
-    setTimeout(() => {
-      showToast("Lembrete de confirmação enviado com sucesso!", "success");
-      setSendingReminder(false);
-    }, 1500);
   };
 
   if (loading) return <LoadingSpinner />;
 
+  const top = stats.ranking[0]?.[1] ?? 1;
+  const risk = prediction === null ? '' : prediction >= 0.5 ? 'Risco alto' : prediction >= 0.25 ? 'Risco médio' : 'Risco baixo';
+
   return (
-    <div className="space-y-8">
+    <div>
       {toast && <Toast message={toast.message} type={toast.type} onClose={hideToast} />}
+      <PanelHeader title="Análises" subtitle="Todos os agendamentos desde o cadastro" />
 
-      <h2 className="text-2xl font-bold text-gray-800 mb-6 flex items-center">
-        <BarChart3 className="mr-2 h-6 w-6 text-blue-600" />
-        Painel de Análises
-      </h2>
-
-      {/* Cards de Métricas */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-gray-500 font-medium">Total Agendamentos</h3>
-            <Users className="h-5 w-5 text-blue-500" />
-          </div>
-          <p className="text-3xl font-bold text-gray-900">{stats.totalAppointments}</p>
+      <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-3">
+        <div className="cartao col-span-2 rounded-[14px] px-4 py-3.5 sm:px-5 sm:py-4 lg:order-2 lg:col-span-1">
+          <p className="text-[13px] text-secundario">Receita estimada</p>
+          <p className="mt-1 text-[28px] font-medium leading-8 text-tinta">{formatPrice(stats.revenue)}</p>
+          <p className="mt-0.5 text-xs text-suave sm:text-[13px]">soma dos agendamentos não cancelados</p>
         </div>
-
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-gray-500 font-medium">Receita Estimada</h3>
-            <DollarSign className="h-5 w-5 text-green-500" />
-          </div>
-          <p className="text-3xl font-bold text-gray-900">R$ {stats.totalRevenue.toFixed(2)}</p>
+        <div className="cartao rounded-[14px] px-4 py-3 sm:px-5 sm:py-4 lg:order-1">
+          <p className="text-[13px] text-secundario">Agendamentos</p>
+          <p className="mt-1 text-[22px] font-medium leading-7 text-tinta sm:text-[28px] sm:leading-8">{stats.total}</p>
         </div>
-
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-gray-500 font-medium">Concluídos</h3>
-            <TrendingUp className="h-5 w-5 text-purple-500" />
-          </div>
-          <p className="text-3xl font-bold text-gray-900">{stats.completedCount}</p>
+        <div className="cartao rounded-[14px] px-4 py-3 sm:px-5 sm:py-4 lg:order-3">
+          <p className="text-[13px] text-secundario">Concluídos</p>
+          <p className="mt-1 text-[22px] font-medium leading-7 text-tinta sm:text-[28px] sm:leading-8">{stats.completed}</p>
+          <p className="mt-0.5 text-xs text-suave sm:text-[13px]">{stats.completedPct}% do total</p>
         </div>
       </div>
 
-      {/* Seção de IA */}
-      <div className="bg-gradient-to-r from-indigo-50 to-blue-50 p-8 rounded-xl border border-indigo-100">
-        <div className="flex items-center space-x-3 mb-4">
-          <Sparkles className="h-6 w-6 text-indigo-600" />
-          <h3 className="text-xl font-bold text-indigo-900">Inteligência Artificial</h3>
-        </div>
-        <p className="text-indigo-700 mb-6">
-          Utilize nosso modelo para prever a taxa de cancelamentos ("No-Show") baseada no histórico.
-        </p>
-        
-        <div className="flex flex-wrap items-center gap-6">
-          <button 
-            onClick={handlePredict}
-            disabled={predicting}
-            className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-indigo-700 transition-colors shadow-md disabled:opacity-70"
-          >
-            {predicting ? 'Calculando...' : 'Gerar Previsão'}
-          </button>
-
-          {prediction !== null && (
-            <div className="flex items-center animate-fade-in">
-              <div className="bg-white px-6 py-3 rounded-lg shadow-sm border border-indigo-100 mr-4">
-                <span className="text-gray-600 mr-2">Probabilidade de No-Show:</span>
-                <span className={`text-xl font-bold ${prediction > 0.5 ? 'text-red-600' : 'text-green-600'}`}>
-                  {(prediction * 100).toFixed(1)}%
-                </span>
-              </div>
-
-              {/* Bloco Condicional: Aparece apenas se o risco for alto (> 50%) */}
-              {prediction > 0.5 && (
-                <div className="flex items-center bg-red-50 border border-red-200 px-4 py-2 rounded-lg animate-pulse">
-                  <AlertTriangle className="h-5 w-5 text-red-600 mr-2" />
-                  <span className="text-sm text-red-700 font-medium mr-3">Risco Alto Detectado!</span>
-                  <button
-                    onClick={handleSendReminder}
-                    disabled={sendingReminder}
-                    className="flex items-center bg-red-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-red-700 transition-colors disabled:opacity-50"
-                  >
-                    <Send className="h-3 w-3 mr-1" />
-                    {sendingReminder ? 'Enviando...' : 'Solicitar Confirmação'}
-                  </button>
+      <div className="mt-5 grid gap-5 lg:mt-6 lg:grid-cols-[1fr_380px] lg:gap-6">
+        <div className="cartao rounded-[14px] p-4 sm:p-6">
+          <p className="text-[15px] font-medium text-tinta sm:text-[17px]">Agendamentos por serviço</p>
+          {stats.ranking.length === 0 && <p className="mt-4 text-sm text-secundario">Ainda não há agendamentos.</p>}
+          <ul className="mt-4 flex flex-col gap-3.5">
+            {stats.ranking.map(([name, count], i) => (
+              <li key={name} className={i >= 4 ? 'hidden sm:block' : ''}>
+                <div className="flex justify-between text-[13px] font-medium sm:text-sm">
+                  <span className="text-tinta">{name}</span><span className="text-secundario">{count}</span>
                 </div>
-              )}
-            </div>
+                <div className="mt-1.5 h-1.5 rounded-full bg-elevada">
+                  <div className={`h-1.5 rounded-full ${i === 0 ? 'bg-acento' : 'bg-suave'}`} style={{ width: `${Math.max(4, (count / top) * 100)}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="flex flex-col gap-4 rounded-[14px] bg-elevada p-4 sm:cartao sm:p-6">
+          <p className="hidden text-[17px] font-medium text-tinta sm:block">Previsão de faltas</p>
+          <p className="hidden text-sm leading-[22px] text-secundario sm:block">Estima a chance de um cliente não comparecer, com base no histórico de agendamentos dele.</p>
+          {stats.next ? (
+            <>
+              <div className="flex flex-col gap-1 sm:rounded-xl sm:bg-elevada sm:px-4 sm:py-3.5">
+                <p className="text-xs text-suave sm:text-[13px]">
+                  <span className="sm:hidden">Previsão de faltas · </span>Próximo agendamento · {who(stats.next)}, {formatTime(new Date(stats.next.date))}
+                </p>
+                {prediction === null ? (
+                  <p className="text-sm text-secundario">Gere a previsão para ver a chance de falta.</p>
+                ) : (
+                  <>
+                    <p className="text-lg font-medium text-tinta sm:text-xl">{Math.round(prediction * 100)}% de chance de falta</p>
+                    <p className="text-[13px] text-secundario">{risk}</p>
+                  </>
+                )}
+              </div>
+              <button onClick={predict} disabled={predicting} className="btn-secundario h-10 w-fit px-4 text-sm">
+                {predicting ? 'Calculando…' : prediction === null ? 'Gerar previsão' : 'Gerar nova previsão'}
+              </button>
+            </>
+          ) : (
+            <p className="text-sm text-secundario">Sem agendamentos futuros para prever.</p>
           )}
         </div>
       </div>

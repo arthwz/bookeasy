@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import prisma from "../prismaClient";
+import { getJwtSecret } from "../lib/jwt";
 
 /*
   Middleware de autenticação para rotas que exigem um cliente (Customer) autenticado.
@@ -14,7 +15,7 @@ import prisma from "../prismaClient";
   6) Em caso de erro (token ausente, inválido ou cliente não encontrado),
      retorna 401 com mensagem apropriada.
 */
-const JWT_SECRET = process.env.JWT_SECRET || "secret";
+
 
 // Interface estendida da Request para permitir acesso tipado a req.customer
 export interface CustomerRequest extends Request {
@@ -41,7 +42,7 @@ export async function customerAuthMiddleware(req: CustomerRequest, res: Response
 
   try {
     // Verifica a assinatura do token e obtém o payload
-    const payload: any = jwt.verify(token, JWT_SECRET);
+    const payload: any = jwt.verify(token, getJwtSecret());
 
     // Garante que o token possui customerId (pertence a um cliente)
     if (!payload || !payload.customerId) {
@@ -61,5 +62,20 @@ export async function customerAuthMiddleware(req: CustomerRequest, res: Response
   } catch (err) {
     // Token inválido, expirado ou erro na verificação
     return res.status(401).json({ message: "Invalid token" });
+  }
+}
+
+/**
+ * Lê o cliente do token, se houver um token de cliente válido. Não bloqueia a requisição.
+ * Usado no agendamento, que aceita visitantes: o customerId vem do token, nunca do corpo da requisição.
+ */
+export function optionalCustomerId(req: Request): string | null {
+  const auth = req.headers.authorization;
+  if (!auth || !auth.startsWith("Bearer ")) return null;
+  try {
+    const payload: any = jwt.verify(auth.split(" ")[1], getJwtSecret());
+    return typeof payload?.customerId === "string" ? payload.customerId : null;
+  } catch {
+    return null;
   }
 }

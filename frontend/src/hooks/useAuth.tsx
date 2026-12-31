@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, ReactNode } from 'react
 import { apiFetch, storeAuthData, getAuthData, clearAuthData } from '../lib/api';
 
 interface User {
-  id: number;
+  id: string; // UUID vindo do backend
   name: string;
   email: string;
 }

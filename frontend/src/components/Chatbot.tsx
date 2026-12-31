@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
-import { MessageCircle, X, Send, Bot, User } from 'lucide-react';
+import { MessageCircle, X, Send } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { apiFetch } from '../lib/api';
 
 interface Message {
@@ -11,18 +12,17 @@ interface Message {
 export function Chatbot() {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
-    { id: 1, text: "Olá! Sou o assistente virtual da BookEasy. Como posso ajudar com seu agendamento hoje?", sender: 'bot' }
+    { id: 1, text: 'Olá. Posso ajudar com horários, serviços e agendamentos.', sender: 'bot' },
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
+  const { pathname } = useLocation();
+  // No agendamento, sobe acima da barra fixa de confirmação (celular e tablet)
+  const lifted = pathname.startsWith('/booking');
 
   useEffect(() => {
-    scrollToBottom();
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isOpen]);
 
   const handleSend = async (e?: React.FormEvent) => {
@@ -30,58 +30,46 @@ export function Chatbot() {
     if (!input.trim()) return;
 
     const userMessage: Message = { id: Date.now(), text: input, sender: 'user' };
-    setMessages(prev => [...prev, userMessage]);
+    setMessages((prev) => [...prev, userMessage]);
     setInput('');
     setIsLoading(true);
 
     try {
-      // Chama a sua rota de backend existente
       const data = await apiFetch('/chat', {
         method: 'POST',
-        body: JSON.stringify({ message: userMessage.text })
+        body: JSON.stringify({ message: userMessage.text }),
       });
-
-      const botMessage: Message = { 
-        id: Date.now() + 1, 
-        text: data.reply || "Desculpe, não entendi.", 
-        sender: 'bot' 
-      };
-      setMessages(prev => [...prev, botMessage]);
-    } catch (error) {
-      const errorMessage: Message = { 
-        id: Date.now() + 1, 
-        text: "Erro ao conectar com o assistente.", 
-        sender: 'bot' 
-      };
-      setMessages(prev => [...prev, errorMessage]);
+      setMessages((prev) => [...prev, { id: Date.now() + 1, text: data.reply || 'Desculpe, não entendi.', sender: 'bot' }]);
+    } catch {
+      setMessages((prev) => [...prev, { id: Date.now() + 1, text: 'Não consegui falar com o assistente agora. Tente de novo em instantes.', sender: 'bot' }]);
     }
     setIsLoading(false);
   };
 
+  // O assistente é para clientes: não aparece no painel do negócio
+  if (pathname.startsWith('/admin')) return null;
+
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
-      {/* Janela do Chat */}
+    <div className={`fixed right-5 z-50 flex flex-col items-end sm:right-6 ${lifted ? 'bottom-28 lg:bottom-6' : 'bottom-5 sm:bottom-6'}`}>
       {isOpen && (
-        <div className="bg-white w-80 sm:w-96 h-96 rounded-2xl shadow-2xl border border-gray-200 flex flex-col mb-4 overflow-hidden animate-fade-in">
-          {/* Header */}
-          <div className="bg-blue-600 p-4 flex justify-between items-center text-white">
-            <div className="flex items-center gap-2">
-              <Bot className="h-5 w-5" />
-              <span className="font-semibold">Assistente BookEasy</span>
+        <div className="mb-3 flex h-[520px] max-h-[calc(100vh-7rem)] w-[calc(100vw-2.5rem)] animate-slide-in flex-col overflow-hidden rounded-2xl border border-linha bg-cartao shadow-flutuante sm:w-96">
+          <div className="flex items-center justify-between border-b border-linha px-5 py-4">
+            <div>
+              <p className="text-[15px] font-semibold text-tinta">Assistente BookEasy</p>
+              <p className="text-[13px] text-suave">Dúvidas sobre horários, serviços e agendamentos</p>
             </div>
-            <button onClick={() => setIsOpen(false)} className="hover:bg-blue-700 p-1 rounded">
-              <X className="h-5 w-5" />
+            <button onClick={() => setIsOpen(false)} aria-label="Fechar assistente" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-secundario transition-colors duration-150 hover:bg-elevada">
+              <X className="h-[18px] w-[18px]" strokeWidth={1.5} />
             </button>
           </div>
 
-          {/* Mensagens */}
-          <div className="flex-1 p-4 overflow-y-auto bg-gray-50 space-y-3">
+          <div className="flex-1 space-y-3 overflow-y-auto p-4">
             {messages.map((msg) => (
               <div key={msg.id} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[80%] p-3 rounded-lg text-sm ${
-                  msg.sender === 'user' 
-                    ? 'bg-blue-600 text-white rounded-br-none' 
-                    : 'bg-white border border-gray-200 text-gray-800 rounded-bl-none shadow-sm'
+                <div className={`max-w-[80%] px-3.5 py-2.5 text-sm leading-5 ${
+                  msg.sender === 'user'
+                    ? 'rounded-xl rounded-tr bg-tinta text-white'
+                    : 'rounded-xl rounded-tl bg-elevada text-tinta'
                 }`}>
                   {msg.text}
                 </div>
@@ -89,40 +77,36 @@ export function Chatbot() {
             ))}
             {isLoading && (
               <div className="flex justify-start">
-                <div className="bg-gray-200 text-gray-500 text-xs p-2 rounded-lg rounded-bl-none animate-pulse">
-                  Digitando...
-                </div>
+                <div className="rounded-xl rounded-tl bg-elevada px-3.5 py-2.5 text-sm text-suave">Digitando…</div>
               </div>
             )}
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Input */}
-          <form onSubmit={handleSend} className="p-3 border-t bg-white flex gap-2">
+          <form onSubmit={handleSend} className="flex gap-2 border-t border-linha p-3">
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Digite sua dúvida..."
-              className="flex-1 border border-gray-300 rounded-full px-4 py-2 text-sm focus:outline-none focus:border-blue-500"
+              placeholder="Digite sua dúvida"
+              maxLength={500}
+              aria-label="Mensagem para o assistente"
+              className="h-10 flex-1 rounded-[10px] border border-linha-forte bg-pagina px-3.5 text-sm text-tinta placeholder:text-suave focus:border-acento focus:outline-none"
             />
-            <button 
-              type="submit" 
-              disabled={isLoading}
-              className="bg-blue-600 text-white p-2 rounded-full hover:bg-blue-700 transition-colors disabled:opacity-50"
-            >
-              <Send className="h-4 w-4" />
+            <button type="submit" disabled={isLoading} aria-label="Enviar" className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] bg-tinta text-white transition-colors duration-150 hover:bg-black disabled:opacity-50">
+              <Send className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </form>
         </div>
       )}
 
-      {/* Botão Flutuante (FAB) */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="bg-blue-600 hover:bg-blue-700 text-white p-4 rounded-full shadow-lg transition-transform hover:scale-105 flex items-center justify-center"
+        aria-label={isOpen ? 'Fechar assistente' : 'Abrir assistente'}
+        className="inline-flex h-12 items-center gap-2 rounded-3xl bg-tinta pl-4 pr-[18px] text-sm font-medium text-white shadow-flutuante transition-colors duration-150 hover:bg-black active:scale-[0.98]"
       >
-        {isOpen ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" />}
+        {isOpen ? <X className="h-[18px] w-[18px]" strokeWidth={1.5} /> : <MessageCircle className="h-[18px] w-[18px]" strokeWidth={1.5} />}
+        {isOpen ? 'Fechar' : 'Ajuda'}
       </button>
     </div>
   );
