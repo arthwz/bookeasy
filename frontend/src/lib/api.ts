@@ -16,7 +16,15 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}) {
 
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`Erro ${res.status}: ${text}`);
+    // Mostra a mensagem que o servidor mandou ({ message } ou { error }), não o JSON cru
+    let message = text;
+    try {
+      const body = JSON.parse(text);
+      message = body?.message || body?.error || text;
+    } catch { /* resposta sem JSON */ }
+    const error = new Error(message || `Erro ${res.status}`) as Error & { status: number };
+    error.status = res.status;
+    throw error;
   }
 
   return res.json();

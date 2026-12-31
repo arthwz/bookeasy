@@ -1,86 +1,74 @@
-import { Link, useNavigate } from 'react-router-dom';
-import { Calendar, LogOut, User, LayoutDashboard } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { LogOut, Menu, X } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { Logo } from './Brand';
+
+// Telas em que o menu fica sobre o degradê de sálvia do topo.
+const OVERLAY_ROUTES = ['/', '/confirmacao', '/login', '/register'];
+
+const linkClass = ({ isActive }: { isActive: boolean }) =>
+  `text-[15px] font-medium transition-colors duration-150 ${isActive ? 'text-tinta' : 'text-secundario hover:text-tinta'}`;
 
 export function Navbar() {
   const { user, userType, signOut } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => setOpen(false), [pathname]);
 
   const handleSignOut = () => {
     signOut();
     navigate('/login');
   };
 
+  // O painel do negócio tem a própria navegação
+  if (pathname.startsWith('/admin')) return null;
+
+  const overlay = OVERLAY_ROUTES.some((r) => (r === '/' ? pathname === '/' : pathname.startsWith(r)));
+
+  const links = !user ? (
+    <>
+      <NavLink to="/login" className={linkClass}>Entrar</NavLink>
+      <Link to="/register" className="inline-flex h-9 items-center rounded-lg bg-tinta px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-black">
+        Cadastrar
+      </Link>
+    </>
+  ) : (
+    <>
+      <NavLink to="/" end className={linkClass}>Serviços</NavLink>
+      {userType === 'customer' && <NavLink to="/my-appointments" className={linkClass}>Meus agendamentos</NavLink>}
+      {userType === 'admin' && <NavLink to="/admin" className={linkClass}>Painel do negócio</NavLink>}
+      <button onClick={handleSignOut} className="inline-flex items-center gap-1.5 text-[15px] font-medium text-secundario transition-colors duration-150 hover:text-tinta">
+        <LogOut className="h-4 w-4" strokeWidth={1.5} />
+        Sair
+      </button>
+    </>
+  );
+
   return (
-    <nav className="bg-white shadow-sm border-b">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between h-16">
-          <div className="flex items-center">
-            <Link to="/" className="flex items-center space-x-2">
-              <Calendar className="h-8 w-8 text-blue-600" />
-              <span className="text-xl font-bold text-gray-900">BookEasy</span>
-            </Link>
-          </div>
+    <header className={overlay ? 'absolute inset-x-0 top-0 z-30' : 'relative z-30'}>
+      <nav className="mx-auto flex h-14 max-w-[1440px] items-center justify-between px-5 sm:h-[72px] sm:px-8 lg:px-[120px]">
+        <Link to="/" aria-label="BookEasy, início"><Logo /></Link>
 
-          <div className="flex items-center space-x-4">
-            {user ? (
-              <>
-                <Link
-                  to="/"
-                  className="text-gray-700 hover:text-blue-600 px-3 py-2 rounded-md text-sm font-medium transition-colors"
-                >
-                  Serviços
-                </Link>
+        <div className="hidden items-center gap-6 sm:flex">{links}</div>
 
-                {/* Link Exclusivo para Admin */}
-                {userType === 'admin' && (
-                  <Link
-                    to="/admin"
-                    className="flex items-center space-x-1 text-gray-700 hover:text-blue-600 px-3 py-2 rounded-md text-sm font-medium transition-colors"
-                  >
-                    <LayoutDashboard className="h-4 w-4" />
-                    <span>Painel Admin</span>
-                  </Link>
-                )}
+        <button
+          onClick={() => setOpen((v) => !v)}
+          aria-label={open ? 'Fechar menu' : 'Abrir menu'}
+          aria-expanded={open}
+          className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-linha-forte bg-cartao text-tinta sm:hidden"
+        >
+          {open ? <X className="h-5 w-5" strokeWidth={1.5} /> : <Menu className="h-5 w-5" strokeWidth={1.5} />}
+        </button>
+      </nav>
 
-                {/* Link Exclusivo para Cliente (CORREÇÃO AQUI) */}
-                {userType === 'customer' && (
-                  <Link
-                    to="/my-appointments"
-                    className="flex items-center space-x-1 text-gray-700 hover:text-blue-600 px-3 py-2 rounded-md text-sm font-medium transition-colors"
-                  >
-                    <User className="h-4 w-4" />
-                    <span>Meus Agendamentos</span>
-                  </Link>
-                )}
-
-                <button
-                  onClick={handleSignOut}
-                  className="flex items-center space-x-1 text-gray-700 hover:text-red-600 px-3 py-2 rounded-md text-sm font-medium transition-colors"
-                >
-                  <LogOut className="h-4 w-4" />
-                  <span>Sair</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <Link
-                  to="/login"
-                  className="text-gray-700 hover:text-blue-600 px-3 py-2 rounded-md text-sm font-medium transition-colors"
-                >
-                  Entrar
-                </Link>
-                <Link
-                  to="/register"
-                  className="bg-blue-600 text-white hover:bg-blue-700 px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                >
-                  Cadastrar
-                </Link>
-              </>
-            )}
-          </div>
+      {open && (
+        <div className="mx-5 flex animate-slide-in flex-col items-start gap-4 rounded-2xl border border-linha bg-cartao p-5 shadow-cartao sm:hidden">
+          {links}
         </div>
-      </div>
-    </nav>
+      )}
+    </header>
   );
 }
